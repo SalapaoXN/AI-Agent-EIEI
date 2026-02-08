@@ -1,10 +1,7 @@
 """
 Gradio UI for the Business Intelligence Agent Pipeline.
 
-This app demonstrates Google ADK's SequentialAgent pattern:
-1. Text-to-SQL Agent (standalone)
-2. SQL execution via BIService
-3. Insight Pipeline (SequentialAgent: Visualization → Explanation)
+Optimized for Gemini quota: Uses 1 API call instead of 5 per question
 """
 
 import gradio as gr
@@ -12,6 +9,7 @@ import asyncio
 import os
 import pandas as pd
 import altair as alt
+import re
 from dotenv import load_dotenv
 from google.genai import types
 
@@ -22,23 +20,54 @@ from bi_agent import root_runner
 load_dotenv(dotenv_path='bi_agent/.env')
 
 
+def parse_unified_response(response_text: str) -> dict:
+    """
+    Parse unified agent response into structured components.
+    
+    Expected format:
+    === SQL QUERY ===
+    [SQL here]
+    
+    === VISUALIZATION CODE ===
+    [Python code here]
+    
+    === EXPLANATION ===
+    [Explanation here]
+    
+    Returns:
+        dict with keys: sql_query, chart_spec, explanation_text
+    """
+    result = {
+        'sql_query': '',
+        'chart_spec': '',
+        'explanation_text': ''
+    }
+    
+    # Extract SQL query
+    sql_match = re.search(r'=== SQL QUERY ===\s*\n(.*?)(?:\n\n===|\n===|$)', response_text, re.DOTALL)
+    if sql_match:
+        result['sql_query'] = sql_match.group(1).strip()
+    
+    # Extract visualization code
+    viz_match = re.search(r'=== VISUALIZATION CODE ===\s*\n(.*?)(?:\n\n===|\n===|$)', response_text, re.DOTALL)
+    if viz_match:
+        result['chart_spec'] = viz_match.group(1).strip()
+    
+    # Extract explanation
+    explanation_match = re.search(r'=== EXPLANATION ===\s*\n(.*?)$', response_text, re.DOTALL)
+    if explanation_match:
+        result['explanation_text'] = explanation_match.group(1).strip()
+    
+    return result
+
+
 async def run_bi_pipeline_async(user_question: str):
     """
-    Run the complete BI pipeline using root_runner.
-
-    This function executes the entire BI pipeline:
-    1. Text-to-SQL: Generate SQL from question
-    2. SQL Execution: Execute query against database
-    3. Data Formatting: Prepare results
-    4. Visualization: Generate Altair chart
-    5. Explanation: Provide plain-language insights
-
-    Args:
-        user_question: Natural language question from the user
-
-    Returns:
-        Dictionary with keys: sql_query, query_results, chart_spec, explanation_text
+    Run the unified BI agent (1 API call instead of 5).
     """
+    print(f"\n=== USER QUESTION ===")
+    print(user_question)
+    
     # Create session
     session = await root_runner.session_service.create_session(
         user_id='user',
@@ -51,32 +80,42 @@ async def run_bi_pipeline_async(user_question: str):
         parts=[types.Part(text=user_question)]
     )
 
-    # Run the complete pipeline
+    # Run the unified agent
     events_async = root_runner.run_async(
         user_id='user',
         session_id=session.id,
         new_message=content
     )
 
-    # Extract results from state
-    results = {}
+    # Extract bi_response from state
+    bi_response = ''
+    all_state = {}
+    
     async for event in events_async:
         if event.actions and event.actions.state_delta:
-            for key, value in event.actions.state_delta.items():
-                results[key] = value
-
-    return results
-
+            all_state.update(event.actions.state_delta)
+            if 'bi_response' in event.actions.state_delta:
+                bi_response = event.actions.state_delta['bi_response']
+    
+    print(f"\n=== ALL STATE KEYS ===")
+    print(list(all_state.keys()))
+    
+    print(f"\n=== BI RESPONSE ===")
+    print(bi_response[:500] if bi_response else "EMPTY!")
+    
+    # Parse the unified response
+    parsed = parse_unified_response(bi_response)
+    
+    print(f"\n=== PARSED RESULTS ===")
+    print(f"SQL Query: {parsed.get('sql_query', 'NONE')[:100]}")
+    print(f"Chart Spec: {parsed.get('chart_spec', 'NONE')[:100]}")
+    print(f"Explanation: {parsed.get('explanation_text', 'NONE')[:100]}")
+    
+    return parsed
 
 async def process_request_async(message: str):
     """
-    Process user request through the BI pipeline using root_runner.
-
-    The root_agent handles the complete pipeline:
-    1. Text-to-SQL Agent → Generates SQL from question
-    2. SQL Executor Agent → Executes SQL against database
-    3. Data Formatter Agent → Formats results
-    4. Insight Pipeline → Visualization + Explanation
+    Process user request through the unified BI agent.
 
     Args:
         message: User's natural language question
@@ -89,49 +128,30 @@ async def process_request_async(message: str):
         if not message.strip():
             return "Error: Please enter a question", None, None, "Error: No question provided"
 
-        # Run the complete BI pipeline
+        # Run the unified BI agent (1 API call)
         results = await run_bi_pipeline_async(message)
 
-        # Extract SQL query
+        # Extract and clean SQL query
         sql_query = results.get('sql_query', '')
-
-        # Clean up SQL query (remove markdown if present)
         sql_query = sql_query.strip()
+        
+        # Remove markdown if present
         if sql_query.startswith("```sql"):
             sql_query = sql_query.replace("```sql", "").replace("```", "").strip()
         elif sql_query.startswith("```"):
             sql_query = sql_query.replace("```", "").strip()
 
-        # Extract query results
-        query_results_str = results.get('query_results', '{}')
-        try:
-            import json
-            query_results = json.loads(query_results_str) if isinstance(query_results_str, str) else query_results_str
-        except:
-            query_results = {'success': False, 'data': [], 'error': 'Failed to parse query results'}
-
-        # Check if query execution was successful
-        if not query_results.get('success', False):
-            error_msg = query_results.get('error', 'Unknown error')
-            sql_query = f"-- Error executing query\n{sql_query}\n\n-- Error: {error_msg}"
-            return sql_query, None, None, f"Error executing query: {error_msg}"
-
-        # Convert query results to DataFrame
-        data_list = query_results.get('data', [])
-        if not data_list:
-            df = pd.DataFrame()
-            return sql_query, df, None, "The query executed successfully but returned no data."
-
-        df = pd.DataFrame(data_list)
-
         # Extract chart specification and explanation
         chart_spec = results.get('chart_spec', '')
         explanation_text = results.get('explanation_text', '')
 
-        # Execute chart specification
+        # Execute the chart specification to get data and chart
         chart = None
+        df = None
+        
         if chart_spec:
             try:
+                # Clean chart spec
                 chart_spec_clean = chart_spec.strip()
                 if chart_spec_clean.startswith("```python"):
                     chart_spec_clean = chart_spec_clean.replace("```python", "").replace("```", "").strip()
@@ -141,19 +161,27 @@ async def process_request_async(message: str):
                 # Create namespace and execute chart code
                 namespace = {
                     'alt': alt,
-                    'pd': pd,
-                    'df': df,
-                    'data': df.to_dict(orient='records')
+                    'pd': pd
                 }
 
                 exec(chart_spec_clean, namespace)
 
+                # Extract chart and data
                 if 'chart' in namespace:
                     chart = namespace['chart']
+                
+                if 'df' in namespace:
+                    df = namespace['df']
+                elif 'data' in namespace:
+                    # If data dict exists, create DataFrame from it
+                    df = pd.DataFrame(namespace['data'])
+                    
             except Exception as e:
-                print(f"Chart generation error: {str(e)}")
+                error_msg = f"Chart generation error: {str(e)}"
+                print(error_msg)
                 import traceback
                 traceback.print_exc()
+                sql_query = f"{sql_query}\n\n-- Chart Error: {error_msg}"
 
         # Return all four outputs
         return sql_query, df, chart, explanation_text
@@ -188,14 +216,18 @@ def process_request(message: str):
 
 with gr.Blocks(title="Business Intelligence Agent") as demo:
     gr.Markdown("""
-    # Business Intelligence Agent (Google ADK)
+    # Business Intelligence Agent (Google ADK + Gemini)
 
-    This demo uses **Google ADK's root_agent SequentialAgent**:
+    **Optimized for Gemini Free Tier** - Uses **1 API call** per question instead of 5!
 
-    1. **Text-to-SQL Agent** → Generates SQL from natural language
-    2. **SQL Executor Agent** → Executes SQL against database
-    3. **Data Formatter Agent** → Prepares results for visualization
-    4. **Insight Pipeline** (**SequentialAgent**) → Visualization Agent → Explanation Agent
+    This unified agent:
+    1. ✅ Retrieves database schema
+    2. ✅ Generates SQL query
+    3. ✅ Executes query
+    4. ✅ Creates visualization
+    5. ✅ Provides business insights
+
+    **All in ONE API call!** 🚀
 
     Database credentials are configured in `bi_agent/.env`
 

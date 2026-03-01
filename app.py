@@ -220,13 +220,8 @@ with gr.Blocks(title="Business Intelligence Agent") as demo:
 
     **Optimized for Gemini Free Tier** - Uses **1 API call** per question instead of 5!
 
-    This unified agent:
-    1. ✅ Retrieves database schema
-    2. ✅ Generates SQL query
-    3. ✅ Executes query
-    4. ✅ Creates visualization
-    5. ✅ Provides business insights
-
+    หาดบุกมาละคับ
+                
     **All in ONE API call!** 🚀
 
     Database credentials are configured in `bi_agent/.env`

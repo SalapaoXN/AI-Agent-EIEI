@@ -6,7 +6,7 @@ from google.adk.agents.llm_agent import LlmAgent
 from google.adk.runners import InMemoryRunner
 from bi_agent.tools import execute_sql_and_format, get_database_schema
 
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemma-3-27b-it"
 
 
 # ============================================================================

@@ -34,11 +34,16 @@ Given DATABASE SCHEMA and USER QUESTION, output EXACTLY these 3 sections:
 
 CHART TYPE RULES (follow strictly):
 - Comparing categories (bar is always default) → mark_bar(), x=category, y=numeric
-- Trend over time (has month/year) → mark_line(), x=time, y=numeric
+- Trend over time (has month/year OR Month_Label OR Calendar_Month) → MUST use mark_line() with mark_point(), x=Month_Label, y=numeric. NEVER use mark_bar() for time trends.
 - Distribution/ranking → mark_bar() horizontal: x=numeric, y=alt.Y(category, sort='-x')
 - Single row result → chart = None  (do not create chart)
 - 2 rows or less → chart = None
 - Query is a listing without aggregation (no SUM/AVG/COUNT/GROUP BY) → chart = None
+
+DATE FORMATTING RULES (always apply when query involves months/years):
+- ALWAYS include Month_Label in SQL: DATENAME(MONTH, DATEFROMPARTS(Calendar_Year, CAST(RIGHT(Calendar_Month_ISO, 2) AS INT), 1)) + ' ' + CAST(Calendar_Year AS VARCHAR) AS Month_Label
+- ALWAYS use Month_Label (e.g. "January 2021") on the x-axis — NEVER use raw Calendar_Month_ISO (e.g. 2021.1)
+- Keep Calendar_Month_ISO only for ORDER BY sorting, never display it on axes
 
 VISUALIZATION RULES (follow ALL of these):
 - ALWAYS set width with left padding for labels: .properties(width=900, height=420, padding={'left': 20, 'right': 20, 'top': 10, 'bottom': 10})
@@ -52,6 +57,20 @@ VISUALIZATION RULES (follow ALL of these):
   .configure_view(strokeWidth=0, fill='#ffffff')
   .configure_axis(labelColor='#111111', titleColor='#222222', gridColor='#eeeeee', gridOpacity=1, domainColor='#cccccc', tickColor='#cccccc', labelFontSize=11, labelPadding=8, titlePadding=10)
   .configure_legend(labelColor='#111111', titleColor='#222222', labelFontSize=11)
+
+EXAMPLE visualization (line chart for monthly trend — use this pattern for ANY time-based query):
+df = pd.DataFrame(query_results)
+line = alt.Chart(df).mark_line(strokeWidth=2.5, color='#2563eb').encode(
+    x=alt.X('Month_Label:N', sort=None, title='Month', axis=alt.Axis(labelAngle=-45)),
+    y=alt.Y('Total_Revenue:Q', title='Revenue (EUR)'),
+    tooltip=['Month_Label', 'Total_Revenue']
+)
+points = alt.Chart(df).mark_point(filled=True, size=60, color='#2563eb').encode(
+    x=alt.X('Month_Label:N', sort=None),
+    y=alt.Y('Total_Revenue:Q'),
+    tooltip=['Month_Label', 'Total_Revenue']
+)
+chart = (line + points).properties(width=900, height=420, padding={'left': 20, 'right': 20, 'top': 10, 'bottom': 10}).configure_view(strokeWidth=0, fill='#ffffff').configure_axis(labelColor='#111111', titleColor='#222222', gridColor='#eeeeee', gridOpacity=1, domainColor='#cccccc', tickColor='#cccccc', labelFontSize=11, labelPadding=8, titlePadding=10).configure_legend(labelColor='#111111', titleColor='#222222', labelFontSize=11)
 
 EXAMPLE visualization (bar chart with colors):
 df = pd.DataFrame(query_results)
@@ -112,8 +131,16 @@ SELECT TOP 10 Material_Description, Transfer_Price_EUR FROM dbo.Dim_Product ORDE
 -- categories avg price:
 SELECT Product_Category, AVG(Transfer_Price_EUR) AS Avg_Price FROM dbo.Dim_Product GROUP BY Product_Category ORDER BY Avg_Price DESC
 
--- monthly revenue:
-SELECT Calendar_Year, Calendar_Month_ISO, SUM(Revenue_EUR) AS Total_Revenue FROM dbo.DataSet_Monthly_Sales GROUP BY Calendar_Year, Calendar_Month_ISO ORDER BY Calendar_Year, Calendar_Month_ISO
+-- monthly revenue (ALWAYS use line chart, ALWAYS format date as readable Month_Label):
+SELECT
+    Calendar_Year,
+    Calendar_Month_ISO,
+    DATENAME(MONTH, DATEFROMPARTS(Calendar_Year, CAST(RIGHT(Calendar_Month_ISO, 2) AS INT), 1))
+        + ' ' + CAST(Calendar_Year AS VARCHAR) AS Month_Label,
+    SUM(Revenue_EUR) AS Total_Revenue
+FROM dbo.DataSet_Monthly_Sales
+GROUP BY Calendar_Year, Calendar_Month_ISO
+ORDER BY Calendar_Year, Calendar_Month_ISO
 """,
     output_key="bi_response"
 )

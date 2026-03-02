@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BI AGENT | Analytics</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega@5"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-lite@5"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-embed@6"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --blue-deep: #0a1628;
+            --blue-mid: #1a3a6b;
+            --blue-bright: #2563eb;
+            --blue-accent: #3b82f6;
+            --blue-light: #dbeafe;
+            --blue-pale: #eff6ff;
+            --white: #ffffff;
+            --off-white: #f8fafc;
+            --gray-soft: #e2e8f0;
+            --gray-muted: #94a3b8;
+            --text-dark: #0f172a;
+            --text-mid: #1e3a5f;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Syne', sans-serif;
+            background-color: var(--off-white);
+            color: var(--text-dark);
+            min-height: 100vh;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        /* Background mesh */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(ellipse 80% 50% at 20% -10%, rgba(37,99,235,0.12) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 40% at 80% 110%, rgba(59,130,246,0.08) 0%, transparent 60%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .container { position: relative; z-index: 1; }
+
+        /* Header */
+        .header-bar {
+            background: linear-gradient(135deg, var(--blue-deep) 0%, var(--blue-mid) 100%);
+            border-radius: 16px;
+            padding: 20px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 8px 32px rgba(10,22,40,0.18), 0 1px 0 rgba(255,255,255,0.06) inset;
+            margin-bottom: 28px;
+            animation: fadeSlideDown 0.5s ease;
+        }
+
+        .logo-text {
+            font-size: 1.6rem;
+            font-weight: 800;
+            color: white;
+            letter-spacing: -0.04em;
+        }
+
+        .logo-text span {
+            color: #60a5fa;
+        }
+
+        .logo-sub {
+            font-size: 0.62rem;
+            letter-spacing: 0.25em;
+            text-transform: uppercase;
+            color: rgba(255,255,255,0.35);
+            margin-top: 2px;
+        }
+
+        .header-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 100px;
+            padding: 6px 14px;
+            font-size: 0.72rem;
+            color: rgba(255,255,255,0.6);
+            letter-spacing: 0.08em;
+        }
+
+        .status-dot {
+            width: 7px; height: 7px;
+            background: #34d399;
+            border-radius: 50%;
+            box-shadow: 0 0 6px #34d399;
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(0.85); }
+        }
+
+        /* Search bar */
+        .search-panel {
+            background: white;
+            border: 1.5px solid var(--gray-soft);
+            border-radius: 14px;
+            padding: 10px 10px 10px 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 12px rgba(37,99,235,0.06), 0 1px 3px rgba(0,0,0,0.04);
+            transition: border-color 0.2s, box-shadow 0.2s;
+            animation: fadeSlideDown 0.5s ease 0.1s both;
+        }
+
+        .search-panel:focus-within {
+            border-color: var(--blue-accent);
+            box-shadow: 0 0 0 3px rgba(59,130,246,0.12), 0 2px 12px rgba(37,99,235,0.1);
+        }
+
+        .search-icon {
+            color: var(--gray-muted);
+            flex-shrink: 0;
+            font-size: 1rem;
+        }
+
+        .search-panel input {
+            flex: 1;
+            border: none;
+            outline: none;
+            font-family: 'Syne', sans-serif;
+            font-size: 0.88rem;
+            color: var(--text-dark);
+            background: transparent;
+        }
+
+        .search-panel input::placeholder { color: #94a3b8; }
+
+        .analyze-btn {
+            background: linear-gradient(135deg, #1d4ed8, #2563eb);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            padding: 11px 28px;
+            font-family: 'Syne', sans-serif;
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 4px 12px rgba(37,99,235,0.3);
+            flex-shrink: 0;
+        }
+
+        .analyze-btn:hover {
+            background: linear-gradient(135deg, #1e40af, #1d4ed8);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 18px rgba(37,99,235,0.38);
+        }
+
+        .analyze-btn:active { transform: translateY(0); }
+
+        /* Cards */
+        .card {
+            background: white;
+            border: 1px solid var(--gray-soft);
+            border-radius: 14px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+            overflow: hidden;
+            animation: fadeSlideUp 0.5s ease both;
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 14px 18px 12px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .card-icon {
+            width: 28px; height: 28px;
+            background: var(--blue-pale);
+            border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+
+        .card-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--blue-bright);
+        }
+
+        .card-body { padding: 16px 18px; }
+
+        /* SQL */
+        #sqlBox {
+            font-family: 'DM Mono', monospace;
+            font-size: 0.76rem;
+            color: #334155;
+            line-height: 1.7;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        /* Insight */
+        #insightBox {
+            font-size: 0.85rem;
+            line-height: 1.75;
+            color: #334155;
+            min-height: 90px;
+        }
+
+        /* Table */
+        #dataTable {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.76rem;
+        }
+
+        #dataTable thead {
+            position: sticky;
+            top: 0;
+            background: linear-gradient(135deg, var(--blue-deep), var(--blue-mid));
+            color: white;
+        }
+
+        #dataTable thead th {
+            padding: 10px 14px;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-align: left;
+            font-size: 0.68rem;
+            text-transform: uppercase;
+        }
+
+        #dataTable tbody tr {
+            border-bottom: 1px solid #f1f5f9;
+            transition: background 0.15s;
+        }
+
+        #dataTable tbody tr:hover { background: #eff6ff; }
+
+        #dataTable tbody td {
+            padding: 9px 14px;
+            color: #334155;
+        }
+
+        /* Chart container */
+        #chartContainer {
+            min-height: 280px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            color: #cbd5e1;
+        }
+
+        .empty-state-icon {
+            width: 48px; height: 48px;
+            border: 2px dashed #e2e8f0;
+            border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.4rem;
+        }
+
+        .empty-state-text {
+            font-size: 0.78rem;
+            color: #94a3b8;
+            letter-spacing: 0.04em;
+        }
+
+        /* Grid layout */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+            margin-bottom: 18px;
+        }
+
+        .left-col { display: flex; flex-direction: column; gap: 18px; }
+
+        @media (max-width: 900px) {
+            .main-grid { grid-template-columns: 1fr; }
+        }
+
+        /* Animations */
+        @keyframes fadeSlideDown {
+            from { opacity: 0; transform: translateY(-16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeSlideUp {
+            from { opacity: 0; transform: translateY(14px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .card:nth-child(1) { animation-delay: 0.15s; }
+        .card:nth-child(2) { animation-delay: 0.22s; }
+        .card:nth-child(3) { animation-delay: 0.28s; }
+        .card:nth-child(4) { animation-delay: 0.34s; }
+
+        /* Blue scrollbar */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: #93c5fd; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3b82f6; }
+
+        /* Table scroll wrapper */
+        .table-scroll {
+            max-height: 380px;
+            overflow-y: auto;
+            border-radius: 0 0 14px 14px;
+        }
+
+        /* Divider between stats */
+        .stat-strip {
+            display: flex;
+            gap: 1px;
+            background: #e2e8f0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 18px;
+            animation: fadeSlideDown 0.5s ease 0.18s both;
+        }
+
+        .stat-item {
+            flex: 1;
+            background: white;
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .stat-item:first-child { border-radius: 10px 0 0 10px; }
+        .stat-item:last-child { border-radius: 0 10px 10px 0; }
+
+        .stat-val {
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: var(--blue-bright);
+            letter-spacing: -0.03em;
+        }
+
+        .stat-lbl {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            color: #94a3b8;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" style="max-width: 1200px; margin: 0 auto; padding: 28px 20px;">
+
+        <!-- Header -->
+        <div class="header-bar">
+            <div>
+                <div class="logo-text">BI <span>AGENT</span></div>
+                <div class="logo-sub">Enterprise Data Intelligence</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:12px;">
+                <div class="header-badge">
+                    <div class="status-dot"></div>
+                    LIVE CONNECTED
+                </div>
+                <div class="header-badge" style="display:none;" id="queryCountBadge">
+                    <span id="queryCount">0</span> QUERIES
+                </div>
+            </div>
+        </div>
+
+        <!-- Stats Strip -->
+        <div class="stat-strip">
+            <div class="stat-item">
+                <div class="stat-val" id="stat-tables">—</div>
+                <div class="stat-lbl">Tables</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-val" id="stat-rows">—</div>
+                <div class="stat-lbl">Rows Scanned</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-val" id="stat-cols">—</div>
+                <div class="stat-lbl">Columns</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-val" id="stat-time">—</div>
+                <div class="stat-lbl">Query Time</div>
+            </div>
+        </div>
+
+        <!-- Search -->
+        <div class="search-panel">
+            <span class="search-icon">🔍</span>
+            <input id="questionInput" type="text" placeholder="Ask a question about your data (e.g. Top 10 products by revenue)">
+            <button class="analyze-btn" onclick="handleAnalyze()">ANALYZE</button>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="main-grid">
+            <!-- Left col -->
+            <div class="left-col">
+                <!-- SQL -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-icon">🗄</div>
+                        <div class="card-label">SQL Query</div>
+                    </div>
+                    <div class="card-body" style="background:#f8fafc;">
+                        <pre id="sqlBox">-- SQL results will appear here</pre>
+                    </div>
+                </div>
+
+                <!-- Insight -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-icon">💬</div>
+                        <div class="card-label">AI Insight</div>
+                    </div>
+                    <div class="card-body">
+                        <div id="insightBox">Ask a question to see AI-generated insights about your data...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right col: Data Table -->
+            <div class="card" style="display:flex; flex-direction:column;">
+                <div class="card-header">
+                    <div class="card-icon">📋</div>
+                    <div class="card-label">Data Result</div>
+                </div>
+                <div class="table-scroll" style="flex:1;">
+                    <table id="dataTable"></table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chart -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-icon">📈</div>
+                <div class="card-label">Visualization</div>
+            </div>
+            <div class="card-body">
+                <div id="chartContainer">
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📊</div>
+                        <div class="empty-state-text">No visualization yet — run a query to see a chart</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

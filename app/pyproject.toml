@@ -1,0 +1,25 @@
+[project]
+name = "AI-AGENT-EIEI"
+version = "0.2.0"
+description = "Business Intelligence Agent with Gradio UI"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # --- Existing Libraries ---
+    "google-adk>=1.20.0",
+    "pyodbc>=5.0.0",
+    "sqlalchemy>=2.0.0",
+    "pandas>=2.0.0",
+    "altair>=5.0.0",
+    "python-dotenv>=1.0.0",
+    # --- New Backend & API Libraries ---
+    "fastapi>=0.115.0",      # The web framework for your main.py
+    "uvicorn[standard]>=0.30.0", # The high-performance server to run FastAPI
+    "pydantic>=2.0.0",       # For data validation and response schemas
+    "python-multipart>=0.0.9", # Required if you want to handle file uploads
+    # --- Performance & Utilities ---
+    "uvloop>=0.19.0; sys_platform != 'win32'", # Makes the async loop much faster on Linux/Mac
+    "httpx>=0.27.0",         # Async HTTP client (better than 'requests' for AI agents)
+    "loguru>=0.7.0",         # Cleaner, easier logging than the standard library
+    "gradio>=6.8.0",
+]

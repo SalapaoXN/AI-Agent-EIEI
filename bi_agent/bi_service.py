@@ -10,7 +10,7 @@ import json
 from typing import Dict, Tuple, Optional
 from sqlalchemy.engine import Engine
 
-from .db import create_db_engine, get_schema_info, validate_connection
+from .db import create_db_engine, get_slim_schema, validate_connection
 from .sql_executor import execute_query
 
 
@@ -68,7 +68,7 @@ class BIService:
         if self.engine is None:
             raise RuntimeError("Not connected to database. Call connect() first.")
 
-        self.schema_info = get_schema_info(self.engine, max_tables=max_tables)
+        self.schema_info = get_slim_schema(self.engine, max_tables=max_tables)
         return self.schema_info
 
     def execute_sql(self, sql_query: str) -> Dict:
